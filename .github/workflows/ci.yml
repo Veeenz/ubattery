@@ -49,3 +49,7 @@ jobs:
         run: |
           codesign --verify --deep --strict dist/µBattery.app
           dist/µBattery.app/Contents/MacOS/ubattery --help
+      - name: Check that it cannot look for an address on the network
+        run: |
+          nm -u dist/µBattery.app/Contents/MacOS/ubattery > symbols.txt
+          ! grep getaddrinfo symbols.txt
