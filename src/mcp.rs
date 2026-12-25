@@ -8,6 +8,7 @@ use std::{
     fs,
     io::{self, BufRead, BufReader, Write},
     net::Shutdown,
+    ops::RangeInclusive,
     os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
@@ -48,6 +49,8 @@ pub(crate) const PERIODS: [(&str, Period); 5] = [
     ("7d", Period::Week),
     ("battery", Period::OnBattery),
 ];
+/// Line breaks that are not control characters, and marks that change the direction of the text.
+const INVISIBLE: RangeInclusive<char> = '\u{2028}'..='\u{202e}';
 /// How many apps to list.
 const TOP: usize = 15;
 /// Anything smaller is written 0.000.
@@ -349,7 +352,7 @@ fn measure(engine: &Mutex<Engine>, query: Query) -> Report {
 fn text(lines: Vec<String>) -> String {
     let lines: Vec<String> = lines
         .iter()
-        .map(|line| line.replace(char::is_control, " "))
+        .map(|line| line.replace(|c: char| c.is_control() || INVISIBLE.contains(&c), " "))
         .collect();
     lines.join("\n")
 }
@@ -975,6 +978,12 @@ mod tests {
         drop(viewer);
         wait_for("the history is on disk again", has_history);
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_name_cannot_look_like_another_line() {
+        let lines = ["a\nb", "c\u{2028}d", "e\u{202e}f"].map(str::to_owned);
+        assert_eq!(text(lines.into()), "a b\nc d\ne f");
     }
 
     #[test]
