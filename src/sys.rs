@@ -737,8 +737,7 @@ pub fn battery() -> Option<Battery> {
     let macos = power_source();
     // -1 is how macOS says that it is still working it out, 0 that it does not apply.
     let minutes = |key: &str| number(macos.as_ref()?, key).filter(|minutes| *minutes > 0.);
-    // Nominal voltage of a cell: 3.86 V. The present voltage tells how many cells are in series.
-    let pack_volts = 3.86 * (volts / 3.86).round();
+    let pack_volts = nominal_volts(volts);
     Some(Battery {
         percent: get("CurrentCapacity")?,
         plugged: get("ExternalConnected")? != 0.,
@@ -759,6 +758,12 @@ pub fn battery() -> Option<Battery> {
         amps: get("InstantAmperage").unwrap_or(0.) / 1000.,
         read_at: get("UpdateTime").map(|secs| secs as i64),
     })
+}
+
+/// The nominal voltage of a cell is 3.86 V, and the present one tells how many are in series: each
+/// has more than 3.1 V, even almost empty and under load, and less than 4.6 V.
+fn nominal_volts(volts: f64) -> f64 {
+    3.86 * (volts / 4.6).ceil()
 }
 
 /// The battery as macOS shows it. Only its estimates are read here: those of the battery itself
@@ -961,6 +966,13 @@ mod tests {
         assert_eq!(made(b"341011\0\0"), Some(jiff::civil::date(2026, 10, 11)));
         assert_eq!(made(b"341311\0\0"), None, "there is no month 13");
         assert_eq!(manufacture_date(0), None);
+    }
+
+    #[test]
+    fn the_cells_are_the_same_full_and_empty() {
+        for (cells, volts) in [(3., 13.5), (3., 11.4), (3., 9.3), (2., 9.), (2., 6.2)] {
+            assert_eq!(nominal_volts(volts), 3.86 * cells, "{volts} V");
+        }
     }
 
     /// The battery itself once said 292 minutes when macOS showed 223.
