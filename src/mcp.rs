@@ -54,7 +54,7 @@ const TOP: usize = 15;
 const SMALLEST: f64 = 0.0005;
 /// After this long, no answer is coming.
 const PATIENCE: Duration = Duration::from_secs(10);
-/// How often a second copy of the app checks whether the first one is still open.
+/// How often to check whether another copy, or another program, has let go of the history.
 const WAITING: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 /// The server that the AI starts. It ends when the AI closes stdin.
@@ -197,18 +197,30 @@ pub fn serve(engine: Arc<OnceLock<Mutex<Engine>>>, history: &Path) {
             let with_history = Engine::open(&history);
             *engine.lock().unwrap() = with_history;
         }
-        fs::remove_file(&socket).ok();
-        let Ok(listener) = UnixListener::bind(&socket) else {
-            return;
-        };
-        loop {
-            match listener.accept() {
-                // If whoever asked has left, there is nothing to do.
-                Ok((stream, _)) => drop(respond(stream, engine)),
-                // An error that repeats must not keep the CPU busy.
-                Err(_) => thread::sleep(Duration::from_secs(1)),
+        thread::scope(|scope| {
+            // Somebody can be looking at the history with another program: nothing is saved until
+            // that program lets go of it.
+            scope.spawn(|| {
+                while !engine.lock().unwrap().has_history() {
+                    thread::sleep(WAITING);
+                    if let Some(with_history) = Engine::open_again(&history) {
+                        *engine.lock().unwrap() = with_history;
+                    }
+                }
+            });
+            fs::remove_file(&socket).ok();
+            let Ok(listener) = UnixListener::bind(&socket) else {
+                return;
+            };
+            loop {
+                match listener.accept() {
+                    // If whoever asked has left, there is nothing to do.
+                    Ok((stream, _)) => drop(respond(stream, engine)),
+                    // An error that repeats must not keep the CPU busy.
+                    Err(_) => thread::sleep(Duration::from_secs(1)),
+                }
             }
-        }
+        });
     });
 }
 
@@ -943,6 +955,25 @@ mod tests {
         let answer = ask(&history, &json!({})).unwrap();
         assert!(answer.contains("is not running"), "{answer}");
         assert!(fs::read(&history).unwrap() == before);
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_history_is_saved_as_soon_as_a_viewer_lets_go_of_it() {
+        let folder = env::temp_dir().join(format!("ubattery-viewer-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let history = folder.join("history.sqlite");
+        drop(Store::open(&history).unwrap());
+        let viewer = rusqlite::Connection::open(&history).unwrap();
+        let read = |row: &rusqlite::Row| row.get::<_, i64>(0);
+        viewer
+            .query_row("SELECT count(*) FROM app", [], read)
+            .unwrap();
+        let engine = open(&history);
+        let has_history = || engine.wait().lock().unwrap().has_history();
+        assert!(!has_history(), "the viewer has it");
+        drop(viewer);
+        wait_for("the history is on disk again", has_history);
         fs::remove_dir_all(&folder).unwrap();
     }
 

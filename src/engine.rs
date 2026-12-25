@@ -424,6 +424,16 @@ impl Engine {
         Self::start(Store::open(path))
     }
 
+    /// `None` while somebody else still has the history.
+    pub fn open_again(path: &Path) -> Option<Self> {
+        Some(Self::start(Ok(Store::open(path).ok()?)))
+    }
+
+    /// Whether the history is on disk, and not only in memory.
+    pub fn has_history(&self) -> bool {
+        self.open_error.is_none()
+    }
+
     /// For a question with the app closed: the history stays as it is.
     pub fn open_to_answer(path: &Path) -> Self {
         Self::start(Store::open(path).and_then(Store::without_saving))
@@ -435,7 +445,7 @@ impl Engine {
             Err(error) => {
                 let reason = match error.sqlite_error_code() {
                     Some(ErrorCode::DatabaseBusy) => {
-                        t!("another copy of µBattery is already open").into()
+                        t!("another copy of µBattery or another app is using it").into()
                     }
                     _ => error.to_string(),
                 };

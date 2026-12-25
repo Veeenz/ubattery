@@ -28,7 +28,7 @@ Old data is deleted while µBattery is running. If you stop using it, what is th
 you start again, the old data is deleted from the second day you use it.
 
 The history is a normal SQLite file, `history.sqlite`: quit µBattery and you can open it. Close it before you open
-µBattery again: otherwise µBattery says so in its window and saves nothing until you restart it.
+µBattery again: while another program has it open nothing is saved, and the window says so.
 
 macOS keeps your two choices, Open at Login and Usage Alerts, where it keeps those of every other app.
 

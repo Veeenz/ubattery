@@ -109,7 +109,7 @@ _version: 1
 "AI models": "modelli di IA"
 "Neural Engine": "Neural Engine"
 "display too": "anche lo schermo"
-"another copy of µBattery is already open": "un'altra copia di µBattery è già aperta"
+"another copy of µBattery or another app is using it": "la sta usando un'altra copia di µBattery o un'altra app"
 "closed": "chiusa"
 
 # dashboard.rs and chart.rs: the window
