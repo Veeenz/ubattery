@@ -761,9 +761,11 @@ impl Engine {
             }
         }
         for minute in &mut minutes {
+            // Negative when macOS moves to an app what a service had used for it: without it, the
+            // apps would add up to more than the total.
             minute
                 .apps
-                .retain(|_, energy| energy.total() >= NEGLIGIBLE_JOULES);
+                .retain(|_, energy| energy.total().abs() >= NEGLIGIBLE_JOULES);
         }
         let added = self.store.add(&minutes);
         if added.is_ok() {
@@ -1040,6 +1042,28 @@ mod tests {
         }
         assert!(engine.samples.len() < 200, "memory does not grow");
         assert_eq!(engine.save_error, None);
+    }
+
+    #[test]
+    fn energy_that_changes_hands_is_not_counted_twice() {
+        let (mut engine, app) = engine_with_app();
+        let service = engine.app_id("/usr/libexec/b".into(), "b".into()).unwrap();
+        let mut moved = sample(NOON as f64 + 30., 2., app, 30., false);
+        let given = Energy {
+            cpu: -55.,
+            ..Default::default()
+        };
+        moved.total.apps += given;
+        moved.apps.push((service, given));
+        engine.record(moved);
+        engine.save();
+        let query = Query {
+            period: Period::Hour,
+            app: None,
+        };
+        let report = engine.report(query).unwrap();
+        close(report.rows.iter().map(|row| row.energy.total()).sum(), 5.);
+        close(report.buckets.iter().map(|b| b.apps.total()).sum(), 5.);
     }
 
     #[test]
