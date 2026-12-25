@@ -390,7 +390,7 @@ fn script_of(name: &str, args: &[Cow<str>]) -> Option<String> {
     // The letters of the options that stand alone, then of those followed by code, by a value and
     // by the script.
     let [alone, code, value, file] = match &*interpreter {
-        "node" | "bun" => ["chiv", "ep", "rC", ""],
+        "node" | "bun" => ["chiv", "ep", "rCdl", ""],
         "python" => ["bBdEhiIOPqRsSuvVx", "c", "WX", "m"],
         "ruby" => ["acdhlnpsSUvwy", "e", "CEIrX", ""],
         "perl" => ["acfhnpsStTuUvwWX", "eE", "ImM", ""],
@@ -413,7 +413,18 @@ fn script_of(name: &str, args: &[Cow<str>]) -> Option<String> {
             match option.split('=').next()? {
                 // What follows them is code, or for the code.
                 "" | "eval" | "print" | "run" => return None,
-                "require" | "import" | "loader" | "experimental-loader" | "env-file" if !sure => {
+                "require"
+                | "import"
+                | "loader"
+                | "experimental-loader"
+                | "env-file"
+                | "env-file-if-exists"
+                | "preload"
+                | "define"
+                | "init-file"
+                | "rcfile"
+                    if !sure =>
+                {
                     args.next();
                     sure = true;
                 }
@@ -857,6 +868,16 @@ mod tests {
                 "/bin/node",
                 "node\0-r\0./a.js\0--import\0tsx\0app",
                 "node · app",
+            ),
+            (
+                "/bin/node",
+                "node\0--env-file-if-exists\0.env\0server.js",
+                "node · server.js",
+            ),
+            (
+                "/bin/bun",
+                "bun\0--define\0a.b:secret\0-d\0a.b:secret\0app.ts",
+                "bun · app.ts",
             ),
             (
                 "/bin/python3",
