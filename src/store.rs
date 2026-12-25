@@ -137,7 +137,9 @@ impl Store {
         let start = Instant::now();
         loop {
             let db = Connection::open(path)?;
-            db.busy_timeout(Duration::ZERO)?;
+            // Not `busy_timeout()`: it needs a function that the SQLite of macOS 15 does not have, and
+            // without it the app does not even open there.
+            db.pragma_update(None, "busy_timeout", 0)?;
             match Self::prepare(db) {
                 // Waiting with the file open would block the other copy: let go and try again.
                 Err(error)
@@ -712,7 +714,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("ubattery-{}.db", std::process::id()));
         let first = Store::open(&path).unwrap();
         let second = Connection::open(&path).unwrap();
-        second.busy_timeout(Duration::ZERO).unwrap();
+        second.pragma_update(None, "busy_timeout", 0).unwrap();
         assert!(Store::prepare(second).is_err());
         drop(first);
         assert!(Store::open(&path).is_ok());

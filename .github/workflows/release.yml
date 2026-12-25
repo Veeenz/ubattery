@@ -44,13 +44,6 @@ jobs:
             sleep 10
           done
           shasum -a 256 uBattery.dmg > uBattery.dmg.sha256
-      - name: Check that the app inside is intact and starts
-        run: |
-          mkdir volume
-          hdiutil attach uBattery.dmg -readonly -nobrowse -mountpoint volume
-          codesign --verify --deep --strict volume/µBattery.app
-          volume/µBattery.app/Contents/MacOS/ubattery --help
-          hdiutil detach volume -force
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -60,8 +53,25 @@ jobs:
             uBattery.dmg.sha256
             notes.md
 
-  draft:
+  # On the oldest macOS where µBattery opens: the Macs that make the app have a newer one.
+  try:
     needs: build
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Check that the app inside is intact and starts
+        run: |
+          shasum -a 256 -c uBattery.dmg.sha256
+          mkdir volume
+          hdiutil attach uBattery.dmg -readonly -nobrowse -mountpoint volume
+          codesign --verify --deep --strict volume/µBattery.app
+          volume/µBattery.app/Contents/MacOS/ubattery --help
+
+  draft:
+    needs: try
     runs-on: ubuntu-latest
     permissions:
       contents: write
