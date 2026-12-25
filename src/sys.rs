@@ -253,7 +253,8 @@ fn parse_coalition(raw: &[u64; 64]) -> Usage {
         gpu_secs: raw[8] as f64 / NANO,
         // Field 5 counts again those, among these, that woke up the whole chip.
         wakeups: raw[4] as f64,
-        disk_bytes: (raw[6] + raw[7]) as f64,
+        // What was written can be below zero for an instant: here it is a number close to 2^64.
+        disk_bytes: raw[6].wrapping_add(raw[7]) as i64 as f64,
         open_secs: raw[2] as f64 / NANO,
         memory: raw[40] as f64,
     }
@@ -832,6 +833,16 @@ mod tests {
                 ane: 0.5
             }
         );
+    }
+
+    /// macOS subtracts two counters that keep growing: for an instant the result can be below zero.
+    #[test]
+    fn disk_bytes_survive_a_counter_below_zero() {
+        let mut raw = [0; 64];
+        (raw[6], raw[7]) = (4_096, 512u64.wrapping_neg());
+        assert_eq!(parse_coalition(&raw).disk_bytes, 3_584.);
+        raw[6] = 0;
+        assert_eq!(parse_coalition(&raw).disk_bytes, -512.);
     }
 
     #[test]
