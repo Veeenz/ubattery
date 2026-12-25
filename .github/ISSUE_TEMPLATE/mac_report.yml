@@ -1,0 +1,35 @@
+name: Readings from my Mac
+description: A number is wrong or missing on your Mac, or everything works and you want to say so
+body:
+  - type: input
+    id: version
+    attributes:
+      label: µBattery version
+      description: In the Finder, select the app and press ⌘I.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      description: Apple menu › About This Mac shows both.
+      placeholder: MacBook Air M4, macOS 26.2
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What the command prints
+      description: |
+        Leave µBattery open for a while, better on battery, then run this in the Terminal:
+        `/Applications/µBattery.app/Contents/MacOS/ubattery 1h`
+        It shows the names of your apps: take out what you would rather not share.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: right
+    attributes:
+      label: Does it look right?
+      description: Is anything missing, always zero, or hard to believe?

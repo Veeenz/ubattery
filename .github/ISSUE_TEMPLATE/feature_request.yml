@@ -1,0 +1,16 @@
+name: Feature request
+description: Something µBattery should show or do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to find out or do?
+      description: Start from the need, because there may be a simpler way to meet it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should µBattery do?
+      description: A sketch or a screenshot of another app helps.

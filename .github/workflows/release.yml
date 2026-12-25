@@ -1,0 +1,89 @@
+name: Release
+
+# A tag like v0.1.0 leaves a draft release: a person tries the app, then publishes it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  # A build runs code from hundreds of libraries, so this job can only read.
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that the tag is the version in Cargo.toml
+        run: test "$GITHUB_REF_NAME" = "v$(cargo pkgid | sed 's/.*[#@]//')"
+      - name: Take the notes from CHANGELOG.md
+        run: |
+          awk -v title="## ${GITHUB_REF_NAME#v}" '/^## / { on = $0 == title; next } on' CHANGELOG.md > notes.md
+          test -s notes.md
+          cat >> notes.md <<END
+
+          **First launch:** macOS blocks the app once, because it is not notarized by Apple: [how to open it](https://github.com/$GITHUB_REPOSITORY#install).
+
+          **Check where the download comes from:** \`gh attestation verify uBattery.dmg --repo $GITHUB_REPOSITORY\`
+          END
+      - name: Make the app
+        run: ./bundle.sh
+      - name: Make the DMG
+        run: |
+          mkdir dmg
+          cp -R dist/µBattery.app dmg/
+          ln -s /Applications dmg/Applications
+          # On these Macs hdiutil at times finds the disk busy: actions/runner-images issue 7522.
+          # It also makes the volume too small if macOS is still writing the app: hence the size.
+          for _ in 1 2 3; do
+            hdiutil create uBattery.dmg -volname µBattery -srcfolder dmg -size 64m -format UDZO -ov && break
+            sleep 10
+          done
+          shasum -a 256 uBattery.dmg > uBattery.dmg.sha256
+      - name: Check that the app inside is intact and starts
+        run: |
+          mkdir volume
+          hdiutil attach uBattery.dmg -readonly -nobrowse -mountpoint volume
+          codesign --verify --deep --strict volume/µBattery.app
+          volume/µBattery.app/Contents/MacOS/ubattery --help
+          hdiutil detach volume -force
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: |
+            uBattery.dmg
+            uBattery.dmg.sha256
+            notes.md
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Attest where the DMG comes from
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: uBattery.dmg
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Without the check a second run leaves two drafts with the same name and different apps.
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::error::$GITHUB_REF_NAME already has a release or a draft: delete it, then run this job again."
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" uBattery.dmg uBattery.dmg.sha256 \
+            --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "µBattery ${GITHUB_REF_NAME#v}" --notes-file notes.md

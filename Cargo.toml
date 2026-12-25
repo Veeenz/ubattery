@@ -1,0 +1,53 @@
+[package]
+name = "ubattery"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "See which apps drain your Mac's battery, measured by the energy counters of macOS"
+license = "MIT"
+repository = "https://github.com/Veeenz/ubattery"
+publish = false
+
+[dependencies]
+gpui-kit = "1.1.0"
+jiff = "1.1"
+objc2 = "0.6"
+# Without "bundled": it uses the SQLite that comes with macOS.
+rusqlite = "0.44"
+# The same crate GPUI Kit translates its own texts with: one language for both.
+rust-i18n = "4"
+serde_json = "1"
+
+[dependencies.objc2-app-kit]
+version = "0.3"
+default-features = false
+features = ["std", "NSApplication", "NSBitmapImageRep", "NSButton", "NSCell", "NSControl", "NSFont", "NSFontDescriptor", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSMenuItemBadge", "NSResponder", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace", "objc2-core-graphics"]
+
+[dependencies.objc2-foundation]
+version = "0.3"
+default-features = false
+features = ["std", "NSArray", "NSData", "NSDate", "NSDictionary", "NSError", "NSFileManager", "NSGeometry", "NSLocale", "NSString", "NSUserDefaults", "NSValue"]
+
+[dev-dependencies]
+gpui-kit = { version = "1.1.0", features = ["test-support"] }
+
+# It draws with Metal, which on macOS needs the main thread.
+[[test]]
+name = "window"
+harness = false
+
+# As the GPUI Kit docs suggest: without this the window stutters in debug builds.
+[profile.dev.package]
+gpui-component = { opt-level = 3 }
+gpui-kit = { opt-level = 3 }
+gpui-kit-assets = { opt-level = 3 }
+taffy = { opt-level = 3 }
+ttf-parser = { opt-level = 3 }
+
+# Slower to build, but the app is 39% smaller and does less work at every reading.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+# A panic would close the app anyway: it cannot unwind through the queues of macOS.
+panic = "abort"
+strip = true
