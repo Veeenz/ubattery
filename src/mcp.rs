@@ -360,6 +360,8 @@ fn text(lines: Vec<String>) -> String {
     lines.join("\n")
 }
 
+// shortcut: one offset for all the times of an answer, ask the time zone for each one if those
+// before a clock change must be right.
 fn local(report: &Report, secs: i64) -> String {
     let time = report
         .offset
@@ -575,7 +577,9 @@ fn battery_lines(report: &Report, battery: Battery) -> Vec<String> {
     }
     let mut health = vec![
         t!(
-            "maximum capacity %{share}% of the %{design} mAh design capacity",
+            "%{health}% as shown by macOS (raw capacity %{share}% of the %{design} mAh design \
+             capacity)",
+            health = battery.health : {:.0},
             share = battery.full_mah / battery.design_mah * 100. : {:.1},
             design = battery.design_mah : {:.0}
         ),
@@ -608,7 +612,7 @@ fn overview(report: &Report) -> Vec<String> {
     open.sort_by(|(_, a), (_, b)| watts(b).total_cmp(&watts(a)));
     lines.push(
         t!(
-            "APPS USING THE MOST POWER NOW, out of %{n} open:",
+            "APPS USING THE MOST POWER NOW, out of %{n} open, macOS services included:",
             n = open.len()
         )
         .into(),
@@ -620,13 +624,7 @@ fn overview(report: &Report) -> Vec<String> {
     lines.extend(busy.map(|(row, open)| format!("- {}: {}", title(&row.app), live(open))));
 
     let Some(window) = report.window else {
-        lines.push(
-            t!(
-                "%{period}: the Mac has not been used on battery yet.",
-                period = period_name(report)
-            )
-            .into(),
-        );
+        lines.push(nothing_measured(report));
         return lines;
     };
     let total = report.total();
@@ -638,7 +636,7 @@ fn overview(report: &Report) -> Vec<String> {
             start = local(report, window.start),
             time = format::usage(total.secs),
             spent = spent(report, total.system),
-            watts = total.system / total.secs.max(1.) : {:.2},
+            watts = total.system / total.secs.max(f64::MIN_POSITIVE) : {:.2},
             split = split(total.scale(1. / 3_600.))
         )
         .into(),
@@ -682,6 +680,15 @@ fn overview(report: &Report) -> Vec<String> {
     lines
 }
 
+/// The only period that can be empty is the one on battery.
+fn nothing_measured(report: &Report) -> String {
+    t!(
+        "%{period}: µBattery has not measured the Mac on battery in the last 7 days.",
+        period = period_name(report)
+    )
+    .into()
+}
+
 fn one_app(report: &Report) -> Vec<String> {
     let mut lines = now(report);
     let Some(detail) = &report.detail else {
@@ -692,11 +699,13 @@ fn one_app(report: &Report) -> Vec<String> {
     match &row.live {
         Some(open) => {
             let since = open.since_open;
+            // In the answers a dot is only for decimals.
+            let time = format::usage(since.open_secs).replace(&*t!(","), "");
             lines.push(t!("Now: %{live}.", live = live(open)).into());
             lines.push(
                 t!(
                     "Since launch, %{time} with the Mac awake: %{spent}, %{watts} W on average.",
-                    time = format::usage(since.open_secs),
+                    time = time,
                     spent = spent(report, since.energy.total()),
                     watts = since.energy.total() / since.open_secs.max(1.) : {:.2}
                 )
@@ -706,16 +715,20 @@ fn one_app(report: &Report) -> Vec<String> {
         None => lines.push(t!("It is closed now.").into()),
     }
     let all: f64 = report.rows.iter().map(|row| row.energy.total()).sum();
-    lines.push(
+    lines.push(if report.window.is_none() {
+        nothing_measured(report)
+    } else {
         t!(
-            "%{period}: %{spent}, %{share}% of what all apps used. In Wh: %{parts}.",
+            "%{period}, measured for %{time}: %{spent}, %{share}% of what all apps used. \
+             In Wh: %{parts}.",
             period = period_name(report),
+            time = format::usage(report.total().secs),
             spent = spent(report, row.energy.total()),
-            share = row.energy.total() / all.max(1.) * 100. : {:.1},
+            share = row.energy.total() / all.max(f64::MIN_POSITIVE) * 100. : {:.1},
             parts = chips(row.energy.scale(1. / 3_600.))
         )
-        .into(),
-    );
+        .into()
+    });
     if !detail.processes.is_empty() {
         lines.push(t!("PROCESSES USING THE MOST POWER, CPU only:").into());
     }
@@ -924,6 +937,14 @@ mod tests {
             "{alone}"
         );
         assert!(alone.contains("the Mac awake"), "{alone}");
+        // With a single reading, the average is that reading.
+        let now = alone.split("NOW the Mac uses ").nth(1).unwrap();
+        let now = now.split(" W").next().unwrap();
+        assert!(alone.contains(&format!(", {now} W on average")), "{alone}");
+        if let Some(battery) = crate::sys::battery() {
+            let health = format!("HEALTH: {:.0}% as shown by macOS", battery.health);
+            assert!(alone.contains(&health), "{alone}");
+        }
         assert!(!alone.contains("5-minute average"), "too early: {alone}");
         assert!(!history.exists(), "asking creates nothing");
 
@@ -943,6 +964,16 @@ mod tests {
         let kernel = ask(&history, &json!({"app": "Kernel_task", "period": "5min"})).unwrap();
         assert!(
             kernel.contains("APP kernel_task") && kernel.contains("- pid 0 "),
+            "{kernel}"
+        );
+        // Plugged in, there may be nothing to count: zero would look like a measure.
+        let kernel = ask(
+            &history,
+            &json!({"app": "kernel_task", "period": "battery"}),
+        )
+        .unwrap();
+        assert!(
+            kernel.contains(", measured for ") || kernel.contains("has not measured the Mac"),
             "{kernel}"
         );
         for wrong in [

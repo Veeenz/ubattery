@@ -467,7 +467,7 @@ fn period_card(report: &Report, chart_height: f32, cx: &App) -> Div {
         .text_color(muted)
         .child(period_name(report));
     let Some(window) = report.window else {
-        let never = t!("The Mac has not been used on battery since µBattery started");
+        let never = t!("µBattery has not measured the Mac on battery in the last 7 days");
         return card.child(title).child(
             spoken(div(), "never", never.clone())
                 .h(px(chart_height))
