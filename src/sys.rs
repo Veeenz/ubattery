@@ -464,7 +464,8 @@ fn script_of(name: &str, args: &[Cow<str>]) -> Option<String> {
 /// The name the Finder shows for an app.
 pub fn display_name(path: &str) -> String {
     let name = NSFileManager::defaultManager().displayNameAtPath(&NSString::from_str(path));
-    let name = name.to_string();
+    // On disk an accent can be a letter of its own; nobody types it like that.
+    let name = name.precomposedStringWithCanonicalMapping().to_string();
     name.strip_suffix(".app").unwrap_or(&name).to_owned()
 }
 
@@ -1002,6 +1003,17 @@ mod tests {
         };
         // It can change between one reading and the other, not twice in a row.
         assert!((0..2).any(|_| read() == shown()));
+    }
+
+    #[test]
+    fn a_name_is_written_as_people_type_it() {
+        let folder = std::env::temp_dir().join(format!("ubattery-name-{}", std::process::id()));
+        // As the Finder saves it: a U, then the two dots.
+        let app = folder.join("U\u{308}bersicht.app");
+        std::fs::create_dir_all(&app).unwrap();
+        let name = display_name(app.to_str().unwrap());
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(name, "\u{dc}bersicht");
     }
 
     #[test]

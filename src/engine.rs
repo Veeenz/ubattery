@@ -119,7 +119,13 @@ fn identify(coalition: u64, leader: i32) -> Option<(String, String)> {
     }
     // shortcut: macOS does not tell the path of a root program replaced by an update while it runs,
     // so its energy goes to "Other hardware". If it ever matters, fall back to the name.
+    // shortcut: an app opened from the folder of the downloads runs from a new random folder every
+    // time, so it is another app every time. If it ever matters, ask macOS where it comes from.
     let path = sys::path_of(leader)?;
+    // launchd starts a service with this program, which becomes the real one a moment later.
+    if path == "/usr/libexec/xpcproxy" {
+        return None;
+    }
     let title = sys::title_of(leader);
     Some(match (&title, path.find(".app/")) {
         // For an interpreter the script is what counts, even inside a bundle like Python.app.
