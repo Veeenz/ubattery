@@ -469,10 +469,10 @@ pub fn display_name(path: &str) -> String {
     name.strip_suffix(".app").unwrap_or(&name).to_owned()
 }
 
-/// The icon of an app as a PNG, 80 pixels wide: 40 points on a Retina display.
+/// The icon of an app as a PNG, to be drawn at 40 points or less.
 pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     let image = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
-    let mut rect = NSRect::new(NSPoint::ZERO, NSSize::new(80., 80.));
+    let mut rect = NSRect::new(NSPoint::ZERO, NSSize::new(40., 40.));
     let bitmap = unsafe { image.CGImageForProposedRect_context_hints(&mut rect, None, None) }?;
     let bitmap = NSBitmapImageRep::initWithCGImage(NSBitmapImageRep::alloc(), &bitmap);
     let png = unsafe {

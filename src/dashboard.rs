@@ -69,7 +69,7 @@ pub struct Dashboard {
     /// Whether they show all the known days instead of today.
     month: bool,
     focus: FocusHandle,
-    _subscriptions: [Subscription; 5],
+    _subscriptions: [Subscription; 6],
 }
 
 impl Dashboard {
@@ -109,6 +109,11 @@ impl Dashboard {
             }),
             // A panel that closes may take the focus with it, and the shortcuts would stop.
             cx.on_focus_lost(window, |this, window, cx| this.focus.focus(window, cx)),
+            // Once drawn, the table of GPUI Kit keeps itself alive: at least its rows and icons go.
+            cx.on_release(|this, cx| {
+                this.table
+                    .update(cx, |table, _| *table.delegate_mut() = Apps::default());
+            }),
         ];
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -229,9 +234,12 @@ impl Dashboard {
                                     )
                                 })
                                 .context_menu({
-                                    let search = self.search.clone();
+                                    // A field that holds itself would never go away.
+                                    let search = self.search.downgrade();
                                     move |menu, _, cx| {
-                                        edit_menu(menu, search.read(cx).is_copyable())
+                                        let selected =
+                                            search.read_with(cx, |search, _| search.is_copyable());
+                                        edit_menu(menu, selected.unwrap_or_default())
                                     }
                                 })
                                 .prefix(Icon::new(IconName::Search).small()),

@@ -14,7 +14,7 @@ use gpui_kit::{
     Modifiers, Role, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, WindowAppearance,
     WindowBounds, WindowOptions,
     assets::Assets,
-    component::TitleBar,
+    component::{TitleBar, WindowExt as _},
     point, px, size,
     test::{TestQueryExt as _, TestWindowExt as _},
 };
@@ -512,6 +512,7 @@ static SAVING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 fn main() {
     pictures("en");
     english();
+    closing();
     voice_over();
     rust_i18n::set_locale("it");
     pictures("it");
@@ -728,4 +729,26 @@ fn italian() {
     app.snapshot("italian-battery");
     app.ask(Period::Week, Some(1));
     app.snapshot("italian-details");
+}
+
+/// Somebody opens and closes the window for months without quitting µBattery: nothing of it stays.
+fn closing() {
+    let mut app = Screen::open(1240., 848.);
+    app.ask(Period::Day, None);
+    app.act(|window, cx| window.press("cmd-f", cx));
+    app.act(|window, cx| window.input("mail", cx));
+    let mut search = None;
+    app.act(|window, cx| search = window.focused_input(cx));
+    let search = search.unwrap().as_input().unwrap().downgrade();
+    let report = app.cx.update(|cx| app.monitor.read(cx).report()).unwrap();
+    let shown = Arc::downgrade(&report.rows[0].app);
+    drop(report);
+    app.act(|window, _| window.remove_window());
+    // The next reading takes the place of the report that was in the window.
+    app.answer(|_| ());
+    assert!(shown.upgrade().is_none(), "the rows stay in memory");
+    assert!(
+        search.upgrade().is_none(),
+        "the search field stays in memory"
+    );
 }
