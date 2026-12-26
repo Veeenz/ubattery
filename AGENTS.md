@@ -72,8 +72,9 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-The Macs of GitHub are virtual, with no battery and no energy counters. Some tests check less there, so run them on your
-Mac too. The tests also save a picture of every screen in `target/snapshots`: look at them if you touched the window.
+The Macs of GitHub have macOS 26 and 15, the oldest where µBattery opens. They are virtual, with no battery and no energy
+counters: some tests check less there, so run them on your Mac too. The tests also save a picture of every screen in
+`target/snapshots`: look at them if you touched the window.
 
 Then use the real app, and the command, with another home folder, so that they do not open your own history:
 

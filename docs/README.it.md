@@ -50,8 +50,8 @@ Apple non l'ha controllata, quindi la prima volta macOS la blocca: [ecco come ap
 - **Quanta batteria ha usato ogni app.** Nell'immagine qui sopra Safari ha usato il 18% di una carica completa in 24
   ore: 13.639 mWh, cioè 13,6 Wh. Puoi guardare anche gli ultimi 5 minuti, l'ultima ora, gli ultimi 7 giorni o il periodo
   da quando hai staccato l'alimentatore. Ogni app comprende i suoi processi di supporto.
-- **Dove va il resto.** Lo schermo è misurato a parte. Quello che rimane (memoria, disco, Wi-Fi, porte) è indicato come
-  altro hardware.
+- **Dove va il resto.** Lo schermo è misurato a parte, se il tuo Mac ha un sensore che lo misura: non tutti i modelli ce
+  l'hanno. Quello che rimane (memoria, disco, Wi-Fi, porte) è indicato come altro hardware.
 - **Cosa sta facendo un'app.** Fai clic e vedi il suo andamento e, finché è aperta, i processi, i risvegli della CPU, il
   disco e la memoria.
 - **Come sta la batteria.** Autonomia al ritmo attuale, capacità reale, salute, cicli e temperatura, e per quanto tempo
@@ -109,9 +109,9 @@ Nello stesso menu ci sono altre due voci, disattivate finché non le scegli tu:
 ## Installazione
 
 Serve un Mac con chip Apple, non Intel, e macOS 15 o successivo: li vedi in **menu Apple › Informazioni su questo Mac**.
-Finora µBattery è stata provata su un solo Mac, un MacBook Pro con M6 e macOS 27. Su macOS 15 non l'ha ancora provata
-nessuno. Se sul tuo un numero manca o sembra sbagliato,
-[manda le sue letture](https://github.com/Veeenz/ubattery/issues/new?template=mac_report.yml).
+Finora µBattery è stata provata su un solo Mac vero, un MacBook Pro con M6 e macOS 27. Su macOS 15 e 26 ha girato solo
+sui Mac virtuali di GitHub, che non hanno né batteria né contatori di energia. Se sul tuo un numero manca o sembra
+sbagliato, [manda le sue letture](https://github.com/Veeenz/ubattery/issues/new?template=mac_report.yml).
 
 1. [Scarica uBattery.dmg](https://github.com/Veeenz/ubattery/releases/latest/download/uBattery.dmg), aprilo e trascina
    µBattery in Applicazioni. Scaricala solo da questa repo: le copie che trovi altrove non vengono da questo progetto.
@@ -306,10 +306,10 @@ macOS conta già l'energia di ogni app. µBattery legge quei contatori, non tira
 | Chi tiene sveglio il Mac | Le richieste che le app fanno a macOS, le stesse di `pmset -g assertions` |
 | Com'è stata usata la batteria con µBattery chiusa | I registri di macOS sull'alimentazione, gli stessi di `pmset -g log`, e il suo diario della batteria |
 
-Quando un servizio di macOS usa la CPU o la GPU per conto di un'app, il kernel tiene traccia di chi l'ha chiesto e
-µBattery mette quell'energia in conto all'app. La chiamata è `coalition_info_resource_usage`. Non passa dai contatori di
-energia di IOReport: su macOS 27 [non si aggiornano più](https://github.com/vladkens/macmon#power-sources-and-macos-27)
-per i programmi senza un permesso privato di Apple.
+Quando un servizio di macOS usa la CPU per conto di un'app, il kernel tiene traccia di chi l'ha chiesto e µBattery mette
+quell'energia in conto all'app. La chiamata è `coalition_info_resource_usage`. Non passa dai contatori di energia di
+IOReport: su macOS 27 [non si aggiornano più](https://github.com/vladkens/macmon#power-sources-and-macos-27) per i
+programmi senza un permesso privato di Apple.
 
 **Quanto è precisa?** Il controller della batteria tiene per conto suo il totale di quello che consuma il Mac
 (`AccumulatedSystemLoad`). In 2 h 45 min di uso normale, a batteria e in carica, ha contato 33,4 Wh e µBattery 33,7 Wh:
@@ -328,8 +328,7 @@ valore per ogni processo è un impatto energetico.
 
 ### Quanto consuma µBattery
 
-Questo è quello che macOS conta per µBattery. Puoi verificarlo sul tuo Mac: µBattery è nella sua stessa tabella, oppure
-usa `ubattery 1h ubattery`.
+Questo è quello che macOS conta per µBattery. Puoi verificarlo sul tuo Mac: µBattery è nella sua stessa tabella.
 
 | | Potenza | CPU | Memoria |
 |---|--:|--:|--:|

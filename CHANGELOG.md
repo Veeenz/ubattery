@@ -5,7 +5,7 @@
 The first version, for Macs with Apple silicon and macOS 15 or later.
 
 - The watts and the energy of every app, with its helpers: now, and over the last 5 minutes, hour, 24 hours, 7 days or since you unplugged.
-- The display on its own, and other hardware as the remainder, so the parts add up to the whole Mac.
+- The display on its own where the Mac has a sensor for it, and other hardware as the remainder, so the parts add up to the whole Mac.
 - The details of an app: its trend and, while it is open, its processes, CPU wakeups, disk and memory.
 - The details of the battery: time left, real capacity, health, cycles, temperature, and how you charge it.
 - What keeps the Mac awake, and for how long.
