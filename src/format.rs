@@ -3,7 +3,7 @@
 use jiff::{
     Timestamp, Unit,
     civil::{Date, Weekday},
-    tz::Offset,
+    tz::{Offset, TimeZone},
 };
 use rust_i18n::t;
 
@@ -84,6 +84,12 @@ pub fn duration(secs: f64) -> String {
 
 /// Time of use, always in hours: 96 hours of use are not four days.
 pub fn usage(secs: f64) -> String {
+    // The slice in progress is never full: 297 seconds are 5 minutes, not 4.
+    let secs = if secs < 60. {
+        secs
+    } else {
+        (secs / 60.).round() * 60.
+    };
     if secs < 86_400. {
         duration(secs)
     } else {
@@ -123,14 +129,16 @@ pub fn date(date: Date) -> String {
 }
 
 /// "yesterday at 21:05"
-pub fn moment(secs: i64, now: i64, offset: Offset) -> String {
-    let midnight = |secs: i64| (secs + i64::from(offset.seconds())).div_euclid(86_400);
+pub fn moment(secs: i64, now: i64, zone: &TimeZone) -> String {
+    // One for each: the clocks may have changed in between.
+    let offset = |secs| zone.to_offset(Timestamp::from_second(secs).unwrap_or_default());
+    let midnight = |secs: i64| (secs + i64::from(offset(secs).seconds())).div_euclid(86_400);
     let day = match midnight(now) - midnight(secs) {
         0 => t!("today"),
         1 => t!("yesterday"),
-        _ => day(secs, offset).into(),
+        _ => day(secs, offset(secs)).into(),
     };
-    let time = clock(secs, offset, false);
+    let time = clock(secs, offset(secs), false);
     t!("%{day} at %{time}", day = day, time = time).into()
 }
 
@@ -183,7 +191,10 @@ mod tests {
             [12., 300., 7_200., 8_040., 273_600.].map(duration),
             ["12 s", "5 min", "2 h", "2 h 14 min", "3 d 4 h"]
         );
-        assert_eq!([8_040., 273_600.].map(usage), ["2 h 14 min", "76 h"]);
+        assert_eq!(
+            [45., 297., 8_040., 273_600.].map(usage),
+            ["45 s", "5 min", "2 h 14 min", "76 h"]
+        );
     }
 
     #[test]
@@ -193,11 +204,16 @@ mod tests {
         assert_eq!(clock(noon + 65, rome, true), "13:01:05");
         assert_eq!(day(noon, rome), "Thu 24");
         assert_eq!(day(noon + 11 * 3_600, rome), "Fri 25");
+        let rome = TimeZone::posix("CET-1CEST,M3.5.0,M10.5.0/3").unwrap();
         // Midnight in Rome is 23:00 UTC.
         assert_eq!(
-            [-46_800, -46_801, -133_201].map(|ago| moment(noon + ago, noon, rome)),
+            [-46_800, -46_801, -133_201].map(|ago| moment(noon + ago, noon, &rome)),
             ["today at 00:00", "yesterday at 23:59", "Tue 22 at 23:59"]
         );
+        // Noon of the Sundays when summer time starts and ends: that night the offset was another.
+        let (march, october) = (1_806_228_000, 1_792_926_000);
+        assert_eq!(moment(march - 41_400, march, &rome), "yesterday at 23:30");
+        assert_eq!(moment(october - 45_000, october, &rome), "today at 00:30");
     }
 
     #[test]

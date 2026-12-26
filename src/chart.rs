@@ -76,9 +76,10 @@ impl PowerChart {
     }
 }
 
-/// A round step and how many of them reach `max`: four at most.
+/// A round step and how many of them reach `max`: four at most. The labels cannot tell apart steps
+/// under 0.1 mW.
 fn nice_scale(max: f64) -> (f64, usize) {
-    let rough = max.max(1e-4) / 4.;
+    let rough = max.max(4e-4) / 4.;
     let magnitude = 10f64.powf(rough.log10().floor());
     let step = [1., 2., 5., 10.]
         .map(|m| m * magnitude)
@@ -295,7 +296,8 @@ mod tests {
         assert_eq!(nice_scale(6.2), (2., 4));
         assert_eq!(nice_scale(20.), (5., 4));
         assert_eq!(nice_scale(25.1), (10., 3));
-        assert_eq!(nice_scale(0.), (5e-5, 1));
+        assert_eq!(nice_scale(0.), (1e-4, 1));
+        assert_eq!(nice_scale(2e-4), (1e-4, 2));
         for max in [0.0123, 0.9, 1., 7.7, 48., 133.] {
             let (step, steps) = nice_scale(max);
             assert!(

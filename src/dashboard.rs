@@ -17,7 +17,7 @@ use gpui_kit::{
     prelude::*,
     *,
 };
-use jiff::Timestamp;
+use jiff::{Timestamp, tz::TimeZone};
 use rust_i18n::t;
 
 use crate::{
@@ -405,7 +405,8 @@ fn swatch(color: Hsla) -> Div {
 /// A legend entry with the energy and its share of the total.
 fn legend(name: SharedString, color: Hsla, joules: f64, total: f64, cx: &App) -> Stateful<Div> {
     let energy = format::energy(joules);
-    let share = format::percent(joules / total.max(f64::MIN_POSITIVE), 0);
+    // macOS can take back CPU energy: the total is then lower than its parts, or negative.
+    let share = format::percent((joules / total.max(f64::MIN_POSITIVE)).min(1.), 0);
     let words = format!("{name}: {energy}, {share}");
     spoken(h_flex(), format!("legend {name}"), words)
         .gap_1p5()
@@ -1099,7 +1100,7 @@ impl Dashboard {
             note(t!(
                 "Last charge: %{percent}, %{moment}",
                 percent = format::percent(percent / 100., 0),
-                moment = format::moment(at, report.at, report.offset)
+                moment = format::moment(at, report.at, &TimeZone::system())
             ))
             .text_color(cx.theme().muted_foreground)
         });

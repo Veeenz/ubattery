@@ -110,11 +110,12 @@ pub fn segments(parts: impl IntoIterator<Item = (f64, Hsla)>, height: f32) -> Di
         .w_full()
         .gap(px(if height > 4. { 2. } else { 1. }))
         .children(parts.map(|(value, color)| {
-            // With a zero basis only the values count.
+            // With a zero basis only the values count. If they add up to less than 1, the bar is
+            // not filled.
             div()
                 .h(px(height))
                 .flex_basis(px(0.))
-                .flex_grow(value as f32)
+                .flex_grow((value * 1e6) as f32)
                 .min_w(px(2.))
                 .rounded(px(height / 2.))
                 .bg(color)

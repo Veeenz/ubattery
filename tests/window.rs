@@ -679,6 +679,11 @@ fn voice_over() {
         };
         let mut report = report(query);
         report.battery = Some(CHARGING);
+        if app == Some(14) {
+            // macOS took back CPU energy that this service had spent for an app.
+            let energy = &mut report.detail.as_mut().unwrap().row.energy;
+            (energy.cpu, energy.gpu, energy.ane) = (-0.4, 0., 0.2);
+        }
         cx.update(|window, cx| {
             monitor.update(cx, |monitor, cx| {
                 monitor.ask(query, cx);
@@ -707,6 +712,7 @@ fn voice_over() {
     cx.simulate_click(point(px(560.), px(110.)), Modifiers::default());
     hears(cx, None, &["Charging", "Charging: 24 min · 4.2%"]);
     hears(cx, Some(7), &["kernel_task"]);
+    hears(cx, Some(14), &["Neural Engine: 0.1 mWh, 100%"]);
 }
 
 /// Every text has a translation: here we see that it reaches the window, and that it fits.
