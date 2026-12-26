@@ -577,9 +577,11 @@ fn battery_lines(report: &Report, battery: Battery) -> Vec<String> {
     }
     let mut health = vec![
         t!(
-            "%{health}% as shown by macOS (raw capacity %{share}% of the %{design} mAh design \
-             capacity)",
-            health = battery.health : {:.0},
+            "%{health}% (System Settings can differ by a few points)",
+            health = battery.health : {:.0}
+        ),
+        t!(
+            "raw capacity %{share}% of the %{design} mAh design capacity",
             share = battery.full_mah / battery.design_mah * 100. : {:.1},
             design = battery.design_mah : {:.0}
         ),
@@ -942,7 +944,7 @@ mod tests {
         let now = now.split(" W").next().unwrap();
         assert!(alone.contains(&format!(", {now} W on average")), "{alone}");
         if let Some(battery) = crate::sys::battery() {
-            let health = format!("HEALTH: {:.0}% as shown by macOS", battery.health);
+            let health = format!("HEALTH: {:.0}% (System Settings", battery.health);
             assert!(alone.contains(&health), "{alone}");
         }
         assert!(!alone.contains("5-minute average"), "too early: {alone}");

@@ -811,7 +811,7 @@ fn battery_health(battery: Battery, report: &Report, cx: &App) -> Div {
         .to_datetime(Timestamp::from_second(report.at).unwrap_or_default());
     facts(t!("Health"))
         .child(fact(
-            t!("Maximum capacity"),
+            t!("Raw capacity"),
             format::percent(battery.full_mah / battery.design_mah, 1),
             cx,
         ))

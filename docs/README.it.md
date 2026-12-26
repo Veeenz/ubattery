@@ -302,7 +302,7 @@ macOS conta già l'energia di ogni app. µBattery legge quei contatori, non tira
 | Potenza di tutto il Mac | Il suo sensore di potenza (`PSTR`, nell'SMC). Su un Mac senza batteria dove segna 0, quella che arriva dal suo alimentatore (`PD0R`) |
 | Potenza dello schermo | Il sensore della sua retroilluminazione (`PBLR`, nell'SMC). Dove manca o segna 0, lo schermo è contato con l'altro hardware |
 | Altro hardware | Quello che resta: memoria, disco, Wi-Fi, porte, perdite di conversione |
-| Carica, salute, cicli, temperatura | Il controller della batteria (`AppleSmartBattery` e `AppleSmartBatteryPack`), che si aggiorna una volta al minuto |
+| Carica, salute, cicli, temperatura | Il controller della batteria (`AppleSmartBattery` e `AppleSmartBatteryPack`), che si aggiorna una volta al minuto. Per la salute macOS tiene un numero suo, quindi Impostazioni di Sistema può scostarsi di qualche punto |
 | Chi tiene sveglio il Mac | Le richieste che le app fanno a macOS, le stesse di `pmset -g assertions` |
 | Com'è stata usata la batteria con µBattery chiusa | I registri di macOS sull'alimentazione, gli stessi di `pmset -g log`, e il suo diario della batteria |
 

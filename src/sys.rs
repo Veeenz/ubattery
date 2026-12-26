@@ -676,7 +676,8 @@ pub struct Battery {
     pub remaining_mah: f64,
     pub full_mah: f64,
     pub design_mah: f64,
-    /// Maximum capacity compared to the design one, as in System Settings.
+    /// Nominal capacity compared to the design one, rounded up as macOS does. The figure of System
+    /// Settings starts from 100% and goes down slowly, so it can differ.
     pub health: f64,
     pub cycles: f64,
     /// How many cycles it is made to last.
@@ -775,7 +776,7 @@ pub fn battery() -> Option<Battery> {
         remaining_mah: remaining,
         full_mah: full,
         design_mah: design,
-        health: (nominal / design * 100.).min(100.),
+        health: (nominal / design * 100.).ceil().min(100.),
         cycles: get("CycleCount").unwrap_or(0.),
         design_cycles: get("DesignCycleCount9C"),
         made: get("ManufactureDate").and_then(|raw| manufacture_date(raw as u64)),
