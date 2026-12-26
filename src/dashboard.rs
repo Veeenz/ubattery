@@ -459,7 +459,7 @@ fn column(parts: &[Part], bucket: &Bucket) -> Option<Vec<f64>> {
     (bucket.secs > 0.).then(|| watts.collect())
 }
 
-fn period_card(report: &Report, chart_height: f32, cx: &App) -> Div {
+fn period_card(report: &Report, chart_height: Option<f32>, cx: &App) -> Div {
     let card = card(cx).p_4().gap_3();
     let muted = cx.theme().muted_foreground;
     let title = div()
@@ -470,7 +470,7 @@ fn period_card(report: &Report, chart_height: f32, cx: &App) -> Div {
         let never = t!("µBattery has not measured the Mac on battery in the last 7 days");
         return card.child(title).child(
             spoken(div(), "never", never.clone())
-                .h(px(chart_height))
+                .when_some(chart_height, |this, height| this.h(px(height)))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -557,7 +557,7 @@ fn period_card(report: &Report, chart_height: f32, cx: &App) -> Div {
                 legend(name, series.color, part.joules(&total), total.system, cx)
             })),
     )
-    .child(div().h(px(chart_height)).child(chart))
+    .children(chart_height.map(|height| div().h(px(height)).child(chart)))
 }
 
 /// A line of the details: label on the left, value on the right.
@@ -1205,7 +1205,9 @@ impl Render for Dashboard {
                 table.refresh(cx);
             }
         });
-        let chart_height = (f32::from(view.height) * 0.175).clamp(100., 170.);
+        // The window is this low only where the display is: with the chart no app would be in view.
+        let chart_height =
+            (view.height >= px(600.)).then(|| (f32::from(view.height) * 0.175).min(170.));
         let table = DataTable::new(&self.table)
             .bordered(false)
             .with_size(Size::Size(px(36.)))
