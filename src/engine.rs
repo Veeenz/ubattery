@@ -97,19 +97,26 @@ impl App {
 
     /// Whether it is a piece of macOS, which nobody opened and nobody can close.
     pub fn is_service(&self) -> bool {
-        // The last but one is where macOS mounts what Xcode installs for the Simulator.
-        let system = [
-            "/System/",
-            "/usr/libexec/",
-            "/usr/sbin/",
-            "/private/var/run/com.apple.security.cryptexd/",
-            KERNEL,
-        ];
+        let system = ["/System/", "/usr/libexec/", "/usr/sbin/", MOUNTS, KERNEL];
         !self.is_bundle() && system.iter().any(|start| self.key.starts_with(start))
     }
 }
 
 const KERNEL: &str = "kernel_task";
+/// Where macOS mounts what Xcode installs for the Simulator.
+const MOUNTS: &str = "/private/var/run/com.apple.security.cryptexd/mnt/";
+
+/// The path of a program without the random letters that macOS adds to the name of a mounted folder:
+/// they change at every restart, and the same program would be another app every time.
+fn steady(mut path: String) -> String {
+    if let Some(rest) = path.strip_prefix(MOUNTS)
+        && let Some(end) = rest.find('/')
+        && let Some(dot) = rest[..end].rfind('.')
+    {
+        path.replace_range(MOUNTS.len() + dot..MOUNTS.len() + end, "");
+    }
+    path
+}
 
 /// Key and name of the app a coalition belongs to.
 fn identify(coalition: u64, leader: i32) -> Option<(String, String)> {
@@ -121,7 +128,7 @@ fn identify(coalition: u64, leader: i32) -> Option<(String, String)> {
     // so its energy goes to "Other hardware". If it ever matters, fall back to the name.
     // shortcut: an app opened from the folder of the downloads runs from a new random folder every
     // time, so it is another app every time. If it ever matters, ask macOS where it comes from.
-    let path = sys::path_of(leader)?;
+    let path = steady(sys::path_of(leader)?);
     // launchd starts a service with this program, which becomes the real one a moment later.
     if path == "/usr/libexec/xpcproxy" {
         return None;
@@ -162,7 +169,7 @@ fn process_name(pid: i32) -> String {
 
 /// The name of a process, unless it is the app's executable or something inside its bundle.
 fn other_process(app: &App, pid: i32) -> Option<String> {
-    let path = sys::path_of(pid)?;
+    let path = steady(sys::path_of(pid)?);
     let own = if app.is_bundle() {
         path.starts_with(&app.key)
     } else {
@@ -471,7 +478,11 @@ impl Engine {
     }
 
     fn new(store: Store) -> Self {
-        let known = store.apps().unwrap_or_default();
+        let mut known = store.apps().unwrap_or_default();
+        // 0.1.0 saved the random letters too.
+        for (_, key, _) in &mut known {
+            *key = steady(mem::take(key));
+        }
         Self {
             smc: Smc::open(),
             store,
@@ -1126,6 +1137,29 @@ mod tests {
         assert_eq!(engine.app_id(key, "B".into()), Some(app));
         assert_eq!(engine.apps[&app].name, "B");
         assert_eq!(engine.store.apps().unwrap()[0].2, "B");
+    }
+
+    #[test]
+    fn a_program_of_the_simulator_stays_the_same_app_after_a_restart() {
+        let path = |letters: &str| {
+            format!(
+                "/private/var/run/com.apple.security.cryptexd/mnt/\
+                 com.apple.iPhoneOS.SimulatorRuntime-v24.3.64.0.{letters}/Library/Developer/\
+                 CoreSimulator/Profiles/Runtimes/iOS 27.3.simruntime/Contents/Resources/\
+                 RuntimeRoot/sbin/launchd_sim"
+            )
+        };
+        let store = Store::in_memory();
+        // As 0.1.0 saved it, random letters included.
+        let saved = store.add_app(&path("Pg0DUw"), "launchd_sim").unwrap();
+        let mut engine = Engine::new(store);
+        for letters in ["Pg0DUw", "mfoinK"] {
+            let app = engine.app_id(steady(path(letters)), "launchd_sim".into());
+            assert_eq!(app, Some(saved), "{letters}");
+        }
+        assert!(engine.apps[&saved].is_service());
+        let other = "/opt/homebrew/Cellar/node/26.15.0/bin/node";
+        assert_eq!(steady(other.into()), other);
     }
 
     #[test]
