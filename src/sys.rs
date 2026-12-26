@@ -502,7 +502,8 @@ pub struct Assertion {
     pub since: i64,
 }
 
-pub fn assertions() -> Vec<Assertion> {
+/// `plugged` if the Mac is not on battery: some requests count only then.
+pub fn assertions(plugged: bool) -> Vec<Assertion> {
     let mut by_process = ptr::null_mut();
     // SAFETY: a function with "Copy" or "Create" in its name gives away what it returns.
     let by_process = unsafe {
@@ -518,17 +519,25 @@ pub fn assertions() -> Vec<Assertion> {
         lists
             .filter_map(|list| list.downcast::<NSArray>().ok())
             .flat_map(|list| list.to_vec())
-            .filter_map(|assertion| parse_assertion(&*assertion.downcast::<NSDictionary>().ok()?))
+            .filter_map(|assertion| {
+                parse_assertion(&*assertion.downcast::<NSDictionary>().ok()?, plugged)
+            })
             .collect()
     })
 }
 
-fn parse_assertion(assertion: &NSDictionary) -> Option<Assertion> {
+fn parse_assertion(assertion: &NSDictionary, plugged: bool) -> Option<Assertion> {
     let get = |key: &str| assertion.objectForKey(&NSString::from_str(key));
     let text = |key: &str| Some(get(key)?.downcast::<NSString>().ok()?.to_string());
     // `AssertionTrueType` turns old names, like NoIdleSleepAssertion, into the current ones.
     let display = match &*text("AssertionTrueType")? {
-        "PreventUserIdleSystemSleep" | "PreventSystemSleep" => false,
+        "PreventUserIdleSystemSleep" => false,
+        // On battery macOS ignores it, unless it asks for that too.
+        "PreventSystemSleep"
+            if plugged || number(assertion, "AppliesToLimitedPower") == Some(1.) =>
+        {
+            false
+        }
         "PreventUserIdleDisplaySleep" => true,
         _ => return None,
     };
@@ -1019,20 +1028,28 @@ mod tests {
     #[test]
     fn sees_who_keeps_the_mac_awake() {
         let mut caffeinate = std::process::Command::new("caffeinate")
-            .args(["-d", "-t", "20"])
+            .args(["-d", "-s", "-t", "20"])
             .spawn()
             .unwrap();
         let pid = caffeinate.id() as i32;
-        let mine = || assertions().into_iter().find(|a| a.pid == pid);
-        let found = (0..100).find_map(|_| {
+        let mine = |plugged| {
+            let mut mine = assertions(plugged);
+            mine.retain(|assertion| assertion.pid == pid);
+            mine
+        };
+        let both = (0..100).any(|_| {
             std::thread::sleep(std::time::Duration::from_millis(50));
-            mine()
+            mine(true).len() == 2
         });
+        let on_battery = mine(false);
         caffeinate.kill().unwrap();
         caffeinate.wait().unwrap();
-        let found = found.expect("caffeinate keeps the display on");
+        assert!(both, "caffeinate keeps the Mac and the display on");
+        let [display] = &on_battery[..] else {
+            panic!("on battery macOS ignores -s: {on_battery:?}");
+        };
         let now = jiff::Timestamp::now().as_second();
-        assert!(found.display && !found.audio && (now - 20..=now).contains(&found.since));
+        assert!(display.display && !display.audio && (now - 20..=now).contains(&display.since));
     }
 
     #[test]

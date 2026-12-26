@@ -518,7 +518,10 @@ impl Engine {
         let pids = sys::pids();
         let listed = sys::coalitions();
         self.discover(&pids, &listed, self.last_tick.is_none());
-        let awake = sys::assertions().into_iter().filter_map(|assertion| {
+        // A Mac without a battery is always plugged in.
+        let plugged = self.battery.is_none_or(|battery| battery.plugged);
+        let awake = sys::assertions(plugged).into_iter();
+        let awake = awake.filter_map(|assertion| {
             let app = self.app_of(assertion.pid)?.clone();
             let process = other_process(&app, assertion.pid);
             Some((app, process, assertion))
@@ -596,8 +599,7 @@ impl Engine {
             },
             apps,
             percent: battery.percent,
-            // A Mac without a battery is always plugged in.
-            plugged: self.battery.is_none_or(|b| b.plugged),
+            plugged,
             charging: battery.charging,
             dark: sys::is_dark_wake(),
             saved: false,
