@@ -69,6 +69,9 @@ unsafe extern "C" {
         options: u32,
     ) -> *mut AnyObject;
     fn IOPMCopyAssertionsByProcess(by_process: *mut *mut NSDictionary) -> c_int;
+    // Undocumented: what macOS is doing now, and whether that is a dark wake.
+    fn IOPMConnectionGetSystemCapabilities() -> u32;
+    fn IOPMIsADarkWake(capabilities: u32) -> bool;
     fn IOPSCopyPowerSourcesInfo() -> *mut AnyObject;
     fn IOPSCopyPowerSourcesList(info: *const AnyObject) -> *mut NSArray<AnyObject>;
     fn IOPSGetPowerSourceDescription(
@@ -479,6 +482,11 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
 
 pub fn display_is_asleep() -> bool {
     unsafe { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
+}
+
+/// The Mac woke up by itself, with the display off, and goes back to sleep.
+pub fn is_dark_wake() -> bool {
+    unsafe { IOPMIsADarkWake(IOPMConnectionGetSystemCapabilities()) }
 }
 
 /// A process that keeps the Mac from going to sleep by itself.

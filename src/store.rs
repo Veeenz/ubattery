@@ -110,6 +110,8 @@ pub struct Habits {
 pub struct Minute {
     pub start: i64,
     pub total: Bucket,
+    /// Seconds in use: dark wakes are only in the total.
+    pub used: f64,
     pub percent: f64,
     pub plugged: bool,
     pub charging: bool,
@@ -243,7 +245,7 @@ impl Store {
             )?
             .execute(params![
                 minute.start,
-                secs,
+                minute.used,
                 minute.percent,
                 minute.plugged,
                 minute.charging
@@ -365,7 +367,7 @@ impl Store {
     }
 
     fn span(&self, start: i64, end: i64) -> Result<Span> {
-        // `was` is the minute before, if the Mac was on battery in both.
+        // `was` is the minute before, if the Mac was in use and on battery in both.
         self.db
             .prepare_cached(
                 "SELECT MIN(charge.t),
@@ -379,6 +381,7 @@ impl Store {
                      TOTAL(charge.secs) FILTER (WHERE was.t IS NOT NULL)
                  FROM charge LEFT JOIN charge AS was
                      ON was.t = charge.t - 60 AND NOT was.plugged AND NOT charge.plugged
+                     AND was.secs > 0 AND charge.secs > 0
                  WHERE charge.t >= ?1 AND charge.t < ?2 AND charge.t <= unixepoch()",
             )?
             .query_row([start, end], |row| {
@@ -506,6 +509,7 @@ mod tests {
                 display: joules / 2.,
                 apps: energy,
             },
+            used: 60.,
             percent,
             plugged,
             charging: plugged,
@@ -684,6 +688,20 @@ mod tests {
         let known = plugged(&mut store);
         store.add_past(&[past(today - 5 * day, 90., true)]).unwrap();
         assert_eq!(plugged(&mut store), known + 60.);
+    }
+
+    #[test]
+    fn what_is_lost_when_the_mac_wakes_up_by_itself_is_not_use() {
+        let mut store = Store::in_memory();
+        for ix in 0..130 {
+            let in_use = ix < 120;
+            let lost = if in_use { 0.25 } else { 5. } * ix as f64;
+            let minute = minute(600 + ix * 60, 90. - lost / 10., false, 1, 1.);
+            let used = if in_use { 60. } else { 0. };
+            store.add(&[Minute { used, ..minute }]).unwrap();
+        }
+        let drain = store.habits(0).unwrap().drain.unwrap() * 60.;
+        assert!((drain - 0.025).abs() < 1e-6, "{drain} points a minute");
     }
 
     fn remove(path: &Path) {

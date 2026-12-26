@@ -181,6 +181,8 @@ struct Sample {
     percent: f64,
     plugged: bool,
     charging: bool,
+    /// Apps use energy in a dark wake too, but it is not time in use.
+    dark: bool,
     saved: bool,
 }
 
@@ -591,6 +593,7 @@ impl Engine {
             // A Mac without a battery is always plugged in.
             plugged: self.battery.is_none_or(|b| b.plugged),
             charging: battery.charging,
+            dark: sys::is_dark_wake(),
             saved: false,
         });
     }
@@ -746,6 +749,7 @@ impl Engine {
                 minutes.push(Minute {
                     start: sample.minute(),
                     total: Bucket::default(),
+                    used: 0.,
                     percent: 0.,
                     plugged: false,
                     charging: false,
@@ -754,6 +758,7 @@ impl Engine {
             }
             let minute = minutes.last_mut().unwrap();
             minute.total += sample.total;
+            minute.used += if sample.dark { 0. } else { sample.total.secs };
             minute.percent = sample.percent;
             (minute.plugged, minute.charging) = (sample.plugged, sample.charging);
             for (app, energy) in &sample.apps {
@@ -943,6 +948,7 @@ mod tests {
             percent: 50.,
             plugged,
             charging: plugged,
+            dark: false,
             saved: false,
         }
     }
@@ -1271,5 +1277,24 @@ mod tests {
             used.iter()
                 .any(|(found, energy)| *found == app && energy.total() > 0.)
         );
+    }
+
+    #[test]
+    fn a_dark_wake_is_not_time_in_use() {
+        let (mut engine, app) = engine_with_app();
+        for (minute, dark) in [(10., false), (11., true)] {
+            let sample = sample(minute * 60. + 2., 2., app, 3., true);
+            engine.record(Sample { dark, ..sample });
+        }
+        engine.save();
+        let habits = engine.store.habits(0).unwrap();
+        close(habits.today.states[1], 2.);
+        assert_eq!(habits.last_charge, Some((660, 50.)));
+        let all = Window {
+            start: 600,
+            step: 120,
+            end: 720,
+        };
+        close(engine.store.buckets(all).unwrap()[0].secs, 4.);
     }
 }

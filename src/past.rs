@@ -81,7 +81,7 @@ fn known(minute: Charge) -> Point {
         at: minute.start,
         percent: Some(minute.percent),
         plugged: Some(minute.plugged),
-        awake: Some(true),
+        awake: Some(minute.secs > 0.),
     }
 }
 
@@ -140,17 +140,17 @@ fn each_entry(file: &Path, since: i64, mut read: impl FnMut(Entry)) {
 /// `seen` is the time of the last message read.
 fn add_entry(points: &mut Vec<Point>, seen: &mut i64, entry: Entry) {
     let at = entry.at;
+    // The Mac has just been turned on: it was off since the last line written. Or lines are missing:
+    // while it is awake the logs never stay silent this long.
+    if entry.domain == "Start" || at - *seen > 3_600 {
+        points.push(Point {
+            at: *seen,
+            awake: Some(false),
+            ..Default::default()
+        });
+    }
     let awake = match entry.domain {
-        "Start" => {
-            // The Mac has just been turned on: it was off since the last line written.
-            points.push(Point {
-                at: *seen,
-                awake: Some(false),
-                ..Default::default()
-            });
-            Some(true)
-        }
-        "Wake" => Some(true),
+        "Start" | "Wake" => Some(true),
         // In a dark wake the display stays off: it is not time in use.
         "Sleep" | "DarkWake" => Some(false),
         _ => None,
@@ -247,6 +247,17 @@ fn awake_minutes(mut points: Vec<Point>, now: i64) -> Vec<Charge> {
         (awake, plugged) = state;
         percent = point.percent.or(percent);
         begin = end;
+        // It charges while it sleeps too: no time in use, but it is the last charge.
+        if let (false, Some(true), Some(percent)) = (awake, point.plugged, point.percent) {
+            let start = end.div_euclid(60) * 60;
+            minutes.entry(start).or_insert(Charge {
+                start,
+                secs: 0.,
+                percent,
+                plugged,
+                charging: false,
+            });
+        }
     }
     minutes.into_values().collect()
 }
@@ -360,6 +371,9 @@ TimeStamp,PresentDOD0,CurrentCapacity,IsCharging
 2026-12-24 08:00:40 +0100|Sleep|Entering Sleep state|BATT|50
 2026-12-24 08:10:00 +0100|DarkWake|DarkWake from Deep Idle|BATT|50";
         assert_eq!(told(at_once), [(0, 50.)]);
+        // Hours of the log are missing: nobody knows whether it was in use.
+        let late = "2026-12-24 20:00:00 +0100|Sleep|Entering Sleep state|BATT|40";
+        assert_eq!(told(late), []);
         // Turned off right after the last minute: until it is turned on, it is not time in use.
         let off = "\
 2026-12-24 09:00:00 +0100|Start|powerd process is started||
@@ -371,5 +385,38 @@ TimeStamp,PresentDOD0,CurrentCapacity,IsCharging
             [],
             "written by a wrong clock"
         );
+    }
+
+    #[test]
+    fn it_charges_while_asleep_too() {
+        let night = "\
+2026-12-24 01:00:00 +0100|Wake|Wake from Deep Idle [CDNVA] : due to lid|AC|35
+2026-12-24 01:01:00 +0100|Sleep|Entering Sleep state due to 'Clamshell Sleep'|AC|35
+2026-12-24 06:45:00 +0100|DarkWake|DarkWake from Deep Idle [CDNP] : due to rtc|AC|100
+2026-12-24 07:30:00 +0100|Wake|Wake from Deep Idle [CDNVA] : due to lid|BATT|99";
+        let minutes = awake_minutes(from_log(None, night), 1_798_200_000);
+        let last = minutes.iter().rfind(|minute| minute.plugged).unwrap();
+        assert_eq!((last.percent, last.secs), (100., 0.));
+    }
+
+    #[test]
+    fn a_dark_wake_does_not_go_on_as_time_awake() {
+        let last = Charge {
+            start: 600_000,
+            secs: 0.,
+            percent: 50.,
+            plugged: true,
+            charging: true,
+        };
+        let points = vec![
+            known(last),
+            Point {
+                at: last.start + 600,
+                percent: Some(60.),
+                ..Default::default()
+            },
+        ];
+        let minutes = awake_minutes(points, last.start + 600);
+        assert_eq!(minutes.iter().map(|minute| minute.secs).sum::<f64>(), 0.);
     }
 }
