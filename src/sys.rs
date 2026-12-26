@@ -568,6 +568,9 @@ pub struct Smc {
 
 /// Total power drawn by the Mac, in watts.
 const SYSTEM_POWER: &[u8; 4] = b"PSTR";
+/// Power that comes into the Mac, in watts. The Mac Studio with M5 Ultra has only this one: there
+/// `PSTR` always reads 0. In a laptop it would count what charges the battery too.
+const INPUT_POWER: &[u8; 4] = b"PD0R";
 /// Power of the light of the display, in watts. Undocumented: checked by watching it change
 /// between a white window and a black one, and stay still with CPU and GPU at full load.
 const DISPLAY_POWER: &[u8; 4] = b"PBLR";
@@ -599,6 +602,11 @@ impl Smc {
 
     pub fn system_power(&self) -> Option<f64> {
         let watts = self.system.then(|| self.read(SYSTEM_POWER))??;
+        Some(watts).filter(|w| w.is_finite() && *w > 0.)
+    }
+
+    pub fn input_power(&self) -> Option<f64> {
+        let watts = self.has(INPUT_POWER).then(|| self.read(INPUT_POWER))??;
         Some(watts).filter(|w| w.is_finite() && *w > 0.)
     }
 

@@ -299,8 +299,8 @@ macOS conta già l'energia di ogni app. µBattery legge quei contatori, non tira
 | Cosa | Da dove arriva |
 |---|---|
 | Energia di CPU, GPU e Neural Engine di ogni app | I contatori del kernel, che mettono ogni app insieme ai suoi processi di supporto |
-| Potenza di tutto il Mac | Il suo sensore di potenza (`PSTR`, nell'SMC) |
-| Potenza dello schermo | Il sensore della sua retroilluminazione (`PBLR`, nell'SMC) |
+| Potenza di tutto il Mac | Il suo sensore di potenza (`PSTR`, nell'SMC). Su un Mac senza batteria dove segna 0, quella che arriva dal suo alimentatore (`PD0R`) |
+| Potenza dello schermo | Il sensore della sua retroilluminazione (`PBLR`, nell'SMC). Dove manca o segna 0, lo schermo è contato con l'altro hardware |
 | Altro hardware | Quello che resta: memoria, disco, Wi-Fi, porte, perdite di conversione |
 | Carica, salute, cicli, temperatura | Il controller della batteria (`AppleSmartBattery` e `AppleSmartBatteryPack`), che si aggiorna una volta al minuto |
 | Chi tiene sveglio il Mac | Le richieste che le app fanno a macOS, le stesse di `pmset -g assertions` |

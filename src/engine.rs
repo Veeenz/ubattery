@@ -513,6 +513,9 @@ impl Engine {
         let watts = self.smc.as_ref().and_then(Smc::system_power);
         let display = self.smc.as_ref().and_then(Smc::display_power).unwrap_or(0.);
         self.battery = self.gauge.read();
+        // With no battery to charge, what comes into the Mac is what it uses.
+        let desktop = self.smc.as_ref().filter(|_| self.battery.is_none());
+        let watts = watts.or_else(|| desktop?.input_power());
 
         // Processes first, coalitions after: so every process in the list is one of those counted.
         let pids = sys::pids();
