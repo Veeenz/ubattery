@@ -116,9 +116,10 @@ fn reply(line: &[u8], ask: impl Fn(&Value) -> Result<String, String>) -> Option<
             "cacheScope": "public",
         })),
         Some("initialize") => {
-            let known = LEGACY
-                .iter()
-                .find(|known| params["protocolVersion"] == **known);
+            // The newest that whoever asks can know: somebody who stopped at 2025-03-26 would refuse
+            // a later one.
+            let asked = params["protocolVersion"].as_str().unwrap_or_default();
+            let known = LEGACY.iter().find(|known| **known <= asked);
             Ok(json!({
                 "protocolVersion": known.unwrap_or(&LEGACY[0]),
                 "capabilities": {"tools": {}},
@@ -238,23 +239,25 @@ fn respond(mut stream: UnixStream, engine: &Mutex<Engine>) -> io::Result<()> {
 
 /// Asks the open app or, if it is closed, measures from here.
 pub(crate) fn ask(history: &Path, arguments: &Value) -> Result<String, String> {
-    let Ok(stream) = UnixStream::connect(socket(history)) else {
-        // Without a history the app knows that it is opened for the first time: do not create one.
-        let history = if history.exists() {
-            history
-        } else {
-            Path::new(":memory:")
-        };
-        let engine = Mutex::new(Engine::open_to_answer(history));
-        let closed = t!(
-            "Note: µBattery is not running. The power comes from a half-second reading, and the app \
-             history stops at the last time it was open."
-        );
-        return answer(&engine, arguments).map(|text| format!("{text}\n{closed}"));
+    let silent = |error| Err(t!("µBattery is not answering: %{error}", error = error).into());
+    match UnixStream::connect(socket(history)) {
+        Ok(stream) => return relay(stream, arguments).unwrap_or_else(silent),
+        // Some AIs run commands where they cannot reach other apps: the app may well be open.
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return silent(error),
+        Err(_) => {}
+    }
+    // Without a history the app knows that it is opened for the first time: do not create one.
+    let history = if history.exists() {
+        history
+    } else {
+        Path::new(":memory:")
     };
-    relay(stream, arguments).unwrap_or_else(|error| {
-        Err(t!("µBattery is not answering: %{error}", error = error).into())
-    })
+    let engine = Mutex::new(Engine::open_to_answer(history));
+    let closed = t!(
+        "Note: µBattery is not running. The power comes from a half-second reading, and the app \
+         history stops at the last time it was open."
+    );
+    answer(&engine, arguments).map(|text| format!("{text}\n{closed}"))
 }
 
 fn relay(mut stream: UnixStream, arguments: &Value) -> io::Result<Result<String, String>> {
@@ -773,7 +776,7 @@ fn timeline(report: &Report, joules: impl Fn(usize) -> f64) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::{env, process, time::Instant};
+    use std::{env, os::unix::fs::PermissionsExt as _, process, time::Instant};
 
     use super::*;
     use crate::store::Store;
@@ -797,7 +800,12 @@ mod tests {
         let version =
             |version: &str| json!({"_meta": {"io.modelcontextprotocol/protocolVersion": version}});
 
-        for (asked, answered) in [("2025-06-18", "2025-06-18"), ("2099-01-01", LEGACY[0])] {
+        for (asked, answered) in [
+            ("2025-06-18", "2025-06-18"),
+            ("2025-03-26", "2024-11-05"),
+            ("2099-01-01", LEGACY[0]),
+            ("2024-10-07", LEGACY[0]),
+        ] {
             let reply = send("initialize", json!({"protocolVersion": asked}));
             assert_eq!(reply["result"]["protocolVersion"], answered);
         }
@@ -945,6 +953,18 @@ mod tests {
             assert!(ask(&history, &wrong).is_err(), "{wrong}");
         }
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_refused_socket_does_not_mean_closed() {
+        let folder = env::temp_dir().join(format!("ubattery-refused-{}", process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let history = folder.join("history.sqlite");
+        let _app = UnixListener::bind(socket(&history)).unwrap();
+        fs::set_permissions(socket(&history), fs::Permissions::from_mode(0o400)).unwrap();
+        let refused = ask(&history, &json!({}));
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(refused.unwrap_err().contains("is not answering"));
     }
 
     #[test]
