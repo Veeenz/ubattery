@@ -691,6 +691,14 @@ fn nothing_measured(report: &Report) -> String {
     .into()
 }
 
+/// How much of what all apps used is of one of them. macOS can take back the energy of a service:
+/// what is below zero counts as nothing.
+fn share(app: &Row, all: &[Row]) -> f64 {
+    let used = |row: &Row| row.energy.total().max(0.);
+    let all: f64 = all.iter().map(used).sum();
+    used(app) / all.max(f64::MIN_POSITIVE) * 100.
+}
+
 fn one_app(report: &Report) -> Vec<String> {
     let mut lines = now(report);
     let Some(detail) = &report.detail else {
@@ -709,14 +717,13 @@ fn one_app(report: &Report) -> Vec<String> {
                     "Since launch, %{time} with the Mac awake: %{spent}, %{watts} W on average.",
                     time = time,
                     spent = spent(report, since.energy.total()),
-                    watts = since.energy.total() / since.open_secs.max(1.) : {:.2}
+                    watts = since.energy.total().max(0.) / since.open_secs.max(1.) : {:.2}
                 )
                 .into(),
             );
         }
         None => lines.push(t!("It is closed now.").into()),
     }
-    let all: f64 = report.rows.iter().map(|row| row.energy.total()).sum();
     lines.push(if report.window.is_none() {
         nothing_measured(report)
     } else {
@@ -726,7 +733,7 @@ fn one_app(report: &Report) -> Vec<String> {
             period = period_name(report),
             time = format::usage(report.total().secs),
             spent = spent(report, row.energy.total()),
-            share = row.energy.total() / all.max(f64::MIN_POSITIVE) * 100. : {:.1},
+            share = share(row, &report.rows) : {:.1},
             parts = chips(row.energy.scale(1. / 3_600.))
         )
         .into()
@@ -794,7 +801,7 @@ mod tests {
     use std::{env, os::unix::fs::PermissionsExt as _, process, time::Instant};
 
     use super::*;
-    use crate::store::Store;
+    use crate::{engine::App, store::Store};
 
     #[test]
     fn speaks_both_generations_of_the_protocol() {
@@ -1031,6 +1038,30 @@ mod tests {
         drop(viewer);
         wait_for("the history is on disk again", has_history);
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_share_goes_from_nothing_to_everything() {
+        let shares = |app, others| {
+            let rows = [app, others].map(|cpu| Row {
+                app: Arc::new(App {
+                    id: 0,
+                    key: String::new(),
+                    name: String::new(),
+                }),
+                energy: Energy {
+                    cpu,
+                    ..Default::default()
+                },
+                live: None,
+            });
+            share(&rows[0], &rows)
+        };
+        assert_eq!(shares(1., 3.), 25.);
+        assert_eq!(shares(30., -25.), 100.);
+        assert_eq!(shares(5., -5.), 100.);
+        assert_eq!(shares(-6., 10.), 0.);
+        assert_eq!(shares(0., 0.), 0.);
     }
 
     #[test]
