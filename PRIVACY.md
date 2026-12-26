@@ -25,7 +25,7 @@ Everything is in one folder, `~/Library/Application Support/uBattery`:
 | The names and paths of the apps and scripts it has seen | Until you delete the folder |
 
 Old data is deleted while µBattery is running. If you stop using it, what is there stays until you delete the folder. If
-you start again, the old data is deleted from the second day you use it.
+you start again, the old data is deleted a little at a time, from the second day you use it.
 
 The history is a normal SQLite file, `history.sqlite`: quit µBattery and you can open it. Close it before you open
 µBattery again: while another program has it open nothing is saved, and the window says so.
