@@ -167,7 +167,7 @@ fn show_window(app: Option<u32>, cx: &mut App) {
     monitor.update(cx, |monitor, cx| monitor.measure(true, cx));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(None, size(px(1240.), px(848.)), cx)),
-        window_min_size: Some(size(px(dashboard::MIN_WIDTH), px(680.))),
+        window_min_size: Some(size(px(dashboard::MIN_WIDTH), px(dashboard::MIN_HEIGHT))),
         titlebar: Some(TitlebarOptions {
             title: Some("µBattery".into()),
             traffic_light_position: Some(point(px(18.), px(19.))),

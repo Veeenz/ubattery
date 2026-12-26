@@ -47,6 +47,8 @@ const HERO: f32 = 48.;
 const DETAIL: f32 = 360.;
 /// The least width of the window, and of the page beside the details.
 pub const MIN_WIDTH: f32 = 800.;
+/// The least height of the window. macOS makes it lower only where the display is.
+pub const MIN_HEIGHT: f32 = 680.;
 /// In a narrower window the details cover the page instead of squeezing it.
 const SIDE_BY_SIDE: f32 = MIN_WIDTH + DETAIL;
 
@@ -1214,9 +1216,9 @@ impl Render for Dashboard {
                 table.refresh(cx);
             }
         });
-        // The window is this low only where the display is: with the chart no app would be in view.
+        // On a low display the chart would leave no room for the apps.
         let chart_height =
-            (view.height >= px(600.)).then(|| (f32::from(view.height) * 0.175).min(170.));
+            (view.height >= px(MIN_HEIGHT)).then(|| (f32::from(view.height) * 0.175).min(170.));
         let table = DataTable::new(&self.table)
             .bordered(false)
             .with_size(Size::Size(px(36.)))

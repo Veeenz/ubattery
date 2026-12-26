@@ -652,15 +652,15 @@ fn english() {
     app.act(|window, cx| window.press("escape", cx));
     assert_eq!(app.query().app, None);
 
-    // What a 13-inch MacBook Air set to the largest text leaves between the menu bar and the Dock.
-    let mut app = Screen::open(1024., 546.);
-    app.ask(Period::Day, None);
-    app.snapshot("low-display");
-    assert!(
-        app.names().len() >= 3,
-        "no room for the apps: {:?}",
-        app.names()
-    );
+    // What a 13-inch MacBook Air set to the largest text leaves below the menu bar, with the Dock
+    // hidden and in view.
+    for height in [628., 546.] {
+        let mut app = Screen::open(1024., height);
+        app.ask(Period::Day, None);
+        app.snapshot("low-display");
+        let names = app.names();
+        assert!(names.len() >= 3, "no room for the apps: {names:?}");
+    }
 }
 
 /// What VoiceOver reads. GPUI stops this test if two elements have the same id: people would hear
