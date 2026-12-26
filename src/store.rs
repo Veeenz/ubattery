@@ -308,6 +308,16 @@ impl Store {
             tx.prepare_cached("INSERT OR IGNORE INTO charge VALUES (?1, ?2, ?3, ?4, ?5)")?
                 .execute(params![start, secs, percent, plugged, charging])?;
         }
+        // As many old minutes go as new ones come: the hour that goes at every save is not enough
+        // for people who open µBattery for a few minutes a day.
+        if let Some(last) = minutes.last() {
+            tx.execute(
+                "DELETE FROM charge
+                 WHERE t < (SELECT MAX(t) FROM power WHERE t <= ?1 - 86400) - ?2
+                     AND t IN (SELECT t FROM charge ORDER BY t LIMIT ?3)",
+                [last.start, KEEP_CHARGE_SECS - 86_400, minutes.len() as i64],
+            )?;
+        }
         tx.commit()
     }
 
@@ -805,5 +815,49 @@ mod tests {
         let days = store.buckets(first).unwrap();
         let left = days.iter().filter(|day| day.secs > 0.).count();
         assert_eq!(left, 3, "only the oldest hour goes");
+
+        let charges = |store: &Store| -> i64 {
+            let count = "SELECT COUNT(*) FROM charge";
+            store.db.query_row(count, [], |row| row.get(0)).unwrap()
+        };
+        let before = charges(&store);
+        let logged = Charge {
+            start: 600 + 90 * 86_400,
+            secs: 60.,
+            percent: 50.,
+            plugged: false,
+            charging: false,
+        };
+        store.add_past(&[logged]).unwrap();
+        assert_eq!(charges(&store), before, "one comes from the logs, one goes");
+    }
+
+    #[test]
+    fn opened_a_few_minutes_a_day_it_still_forgets_the_old_days() {
+        let mut store = Store::in_memory();
+        for day in 0..60 {
+            // Ten hours that only the logs of macOS know, then five minutes with µBattery open.
+            let closed = |minute: i64| Charge {
+                start: day * 86_400 + minute * 60,
+                secs: 60.,
+                percent: 50.,
+                plugged: false,
+                charging: false,
+            };
+            store
+                .add_past(&(0..600).map(closed).collect::<Vec<_>>())
+                .unwrap();
+            for open in 600..605 {
+                let start = day * 86_400 + open * 60;
+                store.add(&[minute(start, 50., false, 1, 1.)]).unwrap();
+            }
+        }
+        let days: i64 = store
+            .db
+            .query_row("SELECT (MAX(t) - MIN(t)) / 86400 FROM charge", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert!(days <= 32, "{days} days are still there");
     }
 }
