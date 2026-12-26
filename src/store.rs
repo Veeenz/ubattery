@@ -267,6 +267,7 @@ impl Store {
         }
         // A clock set ahead by mistake would make everything look too old: the age is counted from
         // the last minute saved at least a day before this one, so a new time is believed after a day.
+        // And at most an hour goes at every save: a clock set ahead twice would take it all at once.
         if let Some(last) = minutes.last() {
             for (table, keep) in [
                 ("power", KEEP_SECS),
@@ -276,7 +277,8 @@ impl Store {
                 tx.execute(
                     &format!(
                         "DELETE FROM {table}
-                         WHERE t < (SELECT MAX(t) FROM power WHERE t <= ?1 - 86400) - ?2"
+                         WHERE t < MIN((SELECT MAX(t) FROM power WHERE t <= ?1 - 86400) - ?2,
+                                       (SELECT MIN(t) FROM {table}) + 3600)"
                     ),
                     [last.start, keep - 86_400],
                 )?;
@@ -786,5 +788,22 @@ mod tests {
             store.battery_session(Some((20_040, 78.))).unwrap(),
             Some((9_660, 20_100))
         );
+    }
+
+    #[test]
+    fn a_clock_set_ahead_twice_does_not_empty_the_history() {
+        let mut store = Store::in_memory();
+        for day in [0, 1, 2, 3, 30, 60] {
+            let minute = minute(600 + day * 86_400, 50., false, 1, 3.);
+            store.add(&[minute]).unwrap();
+        }
+        let first = Window {
+            start: 0,
+            step: 86_400,
+            end: 4 * 86_400,
+        };
+        let days = store.buckets(first).unwrap();
+        let left = days.iter().filter(|day| day.secs > 0.).count();
+        assert_eq!(left, 3, "only the oldest hour goes");
     }
 }
