@@ -240,19 +240,22 @@ fn respond(mut stream: UnixStream, engine: &Mutex<Engine>) -> io::Result<()> {
 /// Asks the open app or, if it is closed, measures from here.
 pub(crate) fn ask(history: &Path, arguments: &Value) -> Result<String, String> {
     let silent = |error| Err(t!("µBattery is not answering: %{error}", error = error).into());
-    match UnixStream::connect(socket(history)) {
+    let refused = match UnixStream::connect(socket(history)) {
         Ok(stream) => return relay(stream, arguments).unwrap_or_else(silent),
-        // Some AIs run commands where they cannot reach other apps: the app may well be open.
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => return silent(error),
-        Err(_) => {}
-    }
+        Err(error) => error,
+    };
     // Without a history the app knows that it is opened for the first time: do not create one.
     let history = if history.exists() {
         history
     } else {
         Path::new(":memory:")
     };
-    let engine = Mutex::new(Engine::open_to_answer(history));
+    let engine = Engine::open_to_answer(history);
+    // Some AIs run commands where they cannot reach other apps. An open µBattery has the history.
+    if refused.kind() == io::ErrorKind::PermissionDenied && !engine.has_history() {
+        return silent(refused);
+    }
+    let engine = Mutex::new(engine);
     let closed = t!(
         "Note: µBattery is not running. The power comes from a half-second reading, and the app \
          history stops at the last time it was open."
@@ -1000,11 +1003,16 @@ mod tests {
         let folder = env::temp_dir().join(format!("ubattery-refused-{}", process::id()));
         fs::create_dir_all(&folder).unwrap();
         let history = folder.join("history.sqlite");
-        let _app = UnixListener::bind(socket(&history)).unwrap();
+        let app = Engine::open(&history);
+        // The socket stays there after the app quits.
+        let _socket = UnixListener::bind(socket(&history)).unwrap();
         fs::set_permissions(socket(&history), fs::Permissions::from_mode(0o400)).unwrap();
-        let refused = ask(&history, &json!({}));
+        let open = ask(&history, &json!({}));
+        drop(app);
+        let closed = ask(&history, &json!({}));
         fs::remove_dir_all(&folder).unwrap();
-        assert!(refused.unwrap_err().contains("is not answering"));
+        assert!(open.unwrap_err().contains("is not answering"));
+        assert!(closed.unwrap().contains("µBattery is not running"));
     }
 
     #[test]
